@@ -1,0 +1,1503 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>時間を超えるな！ | Don't Exceed The Time</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700;800&display=swap');
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
+      background-color: #090d16;
+      color: #f8fafc;
+      min-height: 100vh;
+    }
+
+    .font-mono-num {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    @keyframes pulse-danger {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      50% { box-shadow: 0 0 28px 6px rgba(239, 68, 68, 0.25); }
+    }
+
+    .danger-glow {
+      animation: pulse-danger 1s infinite;
+    }
+
+    @keyframes pulse-running {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.35); }
+      50% { box-shadow: 0 0 28px 6px rgba(34, 211, 238, 0.18); }
+    }
+
+    .running-glow {
+      animation: pulse-running 1.1s infinite;
+    }
+
+    @keyframes pop-in {
+      0% { transform: scale(0.92); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .pop-in {
+      animation: pop-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- App Shell -->
+  <div class="max-w-4xl mx-auto px-4 py-5 sm:py-8 flex flex-col min-h-screen">
+    <!-- Top Header -->
+    <header class="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-slate-800/80">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 text-slate-950 font-extrabold text-lg">
+          ⏱
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">時間を超えるな！</h1>
+          <p class="text-xs text-slate-400">3本先取（最大5本制）シークレット・リレータイマー</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="rulesBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition">
+          ルール
+        </button>
+        <button id="soundToggleBtn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition flex items-center gap-1.5">
+          <span id="soundIcon">🔊</span>
+          <span id="soundLabel">音 ON</span>
+        </button>
+        <button id="leaveRoomBtn" type="button" class="hidden px-3 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 text-rose-200 text-xs font-semibold border border-rose-800/60 transition">
+          退出
+        </button>
+      </div>
+    </header>
+
+    <!-- Firebase / Error Banner -->
+    <div id="errorBanner" class="hidden mt-4 p-3.5 rounded-xl bg-rose-950/80 border border-rose-700/70 text-rose-200 text-sm flex items-start justify-between gap-3">
+      <div>
+        <p class="font-bold text-rose-100">通信エラー</p>
+        <p id="errorBannerText" class="text-xs mt-0.5 text-rose-200/90"></p>
+      </div>
+      <button id="closeErrorBanner" type="button" class="text-rose-300 hover:text-white text-xs font-bold px-2 py-1">✕</button>
+    </div>
+
+    <!-- SCREEN 1: HOME / LOBBY ENTRY -->
+    <main id="homeScreen" class="flex-1 flex flex-col justify-center py-6 gap-6">
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 sm:p-7 shadow-2xl">
+        <div class="mb-5">
+          <label for="playerNameInput" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+            プレイヤー名
+          </label>
+          <input id="playerNameInput" type="text" maxlength="14" placeholder="例: ケンジ"
+            class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 outline-none text-white font-semibold placeholder:text-slate-600 transition" />
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Create Room Card -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+            <div>
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 text-[11px] font-bold mb-2">
+                オンライン対戦（最大4人）
+              </div>
+              <h2 class="text-base font-bold text-white">新しく部屋を作る</h2>
+              <p class="text-xs text-slate-400 mt-1">部屋IDを発行して、友達を招待します。</p>
+            </div>
+
+            <div class="flex items-center justify-between bg-slate-900/90 px-3 py-2.5 rounded-lg border border-slate-800">
+              <span class="text-xs text-slate-300 font-medium">タイマー表示</span>
+              <span class="text-xs font-bold text-amber-300">経過秒数は非表示（決着時に公開）</span>
+            </div>
+
+            <button id="createRoomBtn" type="button"
+              class="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-extrabold text-sm shadow-lg shadow-cyan-500/20 transition active:scale-[0.99]">
+              部屋を作成する
+            </button>
+          </div>
+
+          <!-- Join Room Card -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+            <div>
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-bold mb-2">
+                部屋IDで参加
+              </div>
+              <h2 class="text-base font-bold text-white">部屋に参加する</h2>
+              <p class="text-xs text-slate-400 mt-1">教えてもらった6桁の部屋IDを入力してください。</p>
+            </div>
+
+            <div>
+              <input id="roomIdInput" type="text" maxlength="6" placeholder="部屋ID (例: A7K2M9)"
+                class="w-full px-4 py-2.5 rounded-lg bg-slate-900 border border-slate-700 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 outline-none text-white font-mono-num font-bold uppercase tracking-widest placeholder:text-slate-600 placeholder:tracking-normal placeholder:font-sans transition" />
+            </div>
+
+            <button id="joinRoomBtn" type="button"
+              class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/20 transition active:scale-[0.99]">
+              部屋に入る
+            </button>
+          </div>
+        </div>
+
+        <!-- Solo / Practice CPU Option -->
+        <div class="mt-5 pt-4 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div class="text-xs text-slate-400">
+            1人で動作を試したい場合は、CPUとのオフライン練習対戦も遊べます。
+          </div>
+          <button id="startCpuBtn" type="button"
+            class="w-full sm:w-auto px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 transition">
+            🤖 CPUと練習対戦 (1人用)
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- SCREEN 2: WAITING ROOM (LOBBY) -->
+    <section id="lobbyScreen" class="hidden flex-1 py-6 flex-col gap-5">
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-800">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">部屋ID（共有して招待）</span>
+            <div class="flex items-center gap-3 mt-1">
+              <span id="lobbyRoomId" class="text-2xl sm:text-3xl font-mono-num font-extrabold tracking-widest text-cyan-400">------</span>
+              <button id="copyRoomIdBtn" type="button"
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700 transition">
+                コピー
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span id="lobbyModeBadge" class="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-xs font-semibold text-amber-300">
+              経過秒数: 非表示
+            </span>
+            <span id="lobbyPlayerCount" class="px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-xs font-bold text-cyan-300">
+              1 / 4 人
+            </span>
+          </div>
+        </div>
+
+        <div class="mt-5">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">参加プレイヤー</h3>
+          <div id="lobbyPlayersList" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+
+        <div class="mt-6 flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-800">
+          <p id="lobbyHintText" class="text-xs text-slate-400">
+            2人以上揃うとホストがゲームを開始できます。
+          </p>
+          <button id="startGameBtn" type="button" disabled
+            class="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 disabled:from-slate-700 disabled:to-slate-700 disabled:text-slate-500 text-slate-950 font-extrabold text-sm shadow-lg transition">
+            ゲーム開始
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: GAME ARENA -->
+    <section id="gameScreen" class="hidden flex-1 py-5 flex-col gap-4">
+      <!-- Top Status Bar: Round, Target, Status -->
+      <div class="grid grid-cols-3 gap-2.5 sm:gap-4">
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 sm:p-4 text-center">
+          <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">ラウンド</div>
+          <div class="text-lg sm:text-2xl font-extrabold text-white mt-0.5">
+            <span id="roundNumberText">1</span> <span class="text-xs font-semibold text-slate-500">/ 5 (3先)</span>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-cyan-500/40 rounded-xl p-3 sm:p-4 text-center shadow-lg shadow-cyan-500/5">
+          <div class="text-[11px] font-bold text-cyan-300 uppercase tracking-wider">目標リミット</div>
+          <div id="targetTimeText" class="text-xl sm:text-3xl font-mono-num font-extrabold text-cyan-400 mt-0.5">
+            0.00<span class="text-sm ml-0.5">s</span>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 sm:p-4 text-center">
+          <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">現在の経過</div>
+          <div id="remainingTimeText" class="text-lg sm:text-2xl font-mono-num font-extrabold text-amber-300 mt-0.5">
+            ?.??<span class="text-xs ml-0.5">s</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Action Broadcast Banner (visible to all players!) -->
+      <div id="liveBroadcastBanner" class="rounded-xl px-4 py-3 border bg-slate-900/90 border-slate-700 flex items-center justify-between gap-3 transition-all">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="liveBroadcastDot" class="w-3 h-3 rounded-full bg-slate-500 shrink-0"></span>
+          <span id="liveBroadcastText" class="text-xs sm:text-sm font-bold text-slate-200 truncate">
+            ラウンド開始待機中...
+          </span>
+        </div>
+        <span id="liveBroadcastStateTag" class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-800 text-slate-300 shrink-0">
+          待機
+        </span>
+      </div>
+
+      <!-- Players Scoreboard Strip -->
+      <div id="gamePlayersGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+
+      <!-- Main Timer Stage -->
+      <div id="timerStageCard" class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-8 flex flex-col items-center justify-center gap-5 shadow-2xl relative overflow-hidden">
+        <!-- Turn Indicator -->
+        <div id="turnBadge" class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-slate-800 text-slate-200 border border-slate-700">
+          待機中...
+        </div>
+
+        <!-- Big Digital Timer (Hidden during play, revealed on round end) -->
+        <div class="text-center my-1">
+          <div id="mainTimerDisplay" class="text-6xl sm:text-7xl md:text-8xl font-mono-num font-extrabold tracking-tight text-amber-300 transition-colors">
+            ?.??
+          </div>
+          <div id="timerSubCaption" class="text-xs text-slate-400 mt-2 font-medium">
+            スタート時の値: <span id="turnStartFromText" class="font-mono-num text-amber-300 font-bold">?.??s</span>
+          </div>
+        </div>
+
+        <!-- Progress Gauge (Hidden during play, revealed on round end) -->
+        <div class="w-full max-w-lg">
+          <div class="h-3.5 w-full bg-slate-950 rounded-full overflow-hidden border border-slate-800 p-0.5">
+            <div id="timerProgressBar" class="h-full rounded-full bg-slate-800 transition-all duration-150" style="width: 0%"></div>
+          </div>
+          <div class="flex justify-between text-[11px] font-mono-num text-slate-500 mt-1.5">
+            <span>0.00s</span>
+            <span id="gaugeTargetLabel">LIMIT: 0.00s</span>
+          </div>
+        </div>
+
+        <!-- Primary Action Area (Start / Stop) -->
+        <div id="actionArea" class="w-full max-w-sm flex flex-col items-center gap-2">
+          <button id="mainActionBtn" type="button" disabled
+            class="w-full py-4 sm:py-5 rounded-2xl font-extrabold text-lg sm:text-xl shadow-xl transition active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed bg-slate-800 text-slate-400">
+            相手のターンです
+          </button>
+          <p id="actionHintText" class="text-[11px] text-slate-500">自分のターン中は Space キーでも操作できます</p>
+        </div>
+
+        <!-- Round Result Overlay Banner (shown between rounds) -->
+        <div id="roundResultOverlay" class="hidden w-full max-w-md bg-slate-950/95 border border-slate-700 rounded-2xl p-5 text-center pop-in">
+          <div id="roundResultBadge" class="inline-block px-3 py-1 rounded-full text-xs font-extrabold mb-2"></div>
+          <h3 id="roundResultTitle" class="text-xl font-extrabold text-white"></h3>
+          <p id="roundResultDesc" class="text-sm text-slate-300 mt-1.5"></p>
+          <button id="nextRoundBtn" type="button"
+            class="hidden mt-4 w-full py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-extrabold text-sm transition">
+            次のラウンドへ
+          </button>
+          <p id="waitingHostNextText" class="hidden mt-3 text-xs text-slate-400">ホストが次のラウンドを開始するのを待っています...</p>
+        </div>
+
+        <!-- Match Winner Overlay (shown when someone reaches 3 wins) -->
+        <div id="matchResultOverlay" class="hidden w-full max-w-md bg-gradient-to-b from-slate-900 to-slate-950 border border-amber-500/50 rounded-2xl p-6 text-center pop-in shadow-2xl shadow-amber-500/10">
+          <div class="text-4xl mb-2">🏆</div>
+          <div class="text-xs font-extrabold uppercase tracking-widest text-amber-400">優勝決定！</div>
+          <h3 id="matchWinnerName" class="text-2xl font-extrabold text-white mt-1"></h3>
+          <p id="matchFinalScoreText" class="text-xs text-slate-400 mt-2"></p>
+          <div class="mt-5 flex flex-col sm:flex-row gap-2.5">
+            <button id="rematchBtn" type="button"
+              class="hidden flex-1 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm transition">
+              もう一戦遊ぶ
+            </button>
+            <button id="backToHomeFromMatchBtn" type="button"
+              class="flex-1 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm border border-slate-700 transition">
+              トップに戻る
+            </button>
+          </div>
+          <p id="waitingHostRematchText" class="hidden mt-3 text-xs text-slate-400">ホストの操作を待っています...</p>
+        </div>
+      </div>
+
+      <!-- Turn Relay Log -->
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4">
+        <div class="flex items-center justify-between mb-2.5">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">ラウンドの推移</h4>
+          <span id="roomBadgeInGame" class="text-[11px] font-mono-num text-slate-500"></span>
+        </div>
+        <div id="roundHistoryList" class="flex flex-wrap gap-2 text-xs">
+          <span class="text-slate-500">まだ記録はありません</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Rules Modal -->
+  <div id="rulesModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl pop-in">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+        <h3 class="text-lg font-extrabold text-white">遊び方・ルール</h3>
+        <button id="closeRulesBtn" type="button" class="text-slate-400 hover:text-white font-bold text-lg px-2">✕</button>
+      </div>
+      <ul class="mt-4 space-y-2.5 text-sm text-slate-300 leading-relaxed">
+        <li><strong class="text-cyan-400">1. 目標秒数:</strong> 各ラウンド開始時に <span class="font-mono-num text-white">0.05秒 〜 10.00秒</span> のランダムな制限秒数が発表されます。</li>
+        <li><strong class="text-amber-300">2. 秒数は秘密:</strong> ラウンド中の経過秒数・引き継ぎ秒数は表示されません！誰がいつスタートしていつ止めたかだけを頼りに、感覚で止めましょう。</li>
+        <li><strong class="text-cyan-400">3. リレー方式:</strong> 1人目が <span class="font-mono-num text-white">0.00秒</span> からスタートしてタイマーを止め、2人目は<strong class="text-white">1人目が止めた秒数から引き継いで</strong>スタートします。</li>
+        <li><strong class="text-rose-400">4. バースト（敗北）:</strong> タイマーを止めた時、目標秒数を超えてしまったプレイヤーの負けです（決着時に全員の秒数が公開されます）。</li>
+        <li><strong class="text-emerald-400">5. 3本先取（5本制）:</strong> バーストした直前のプレイヤーがラウンド勝利！先に3勝したプレイヤーが優勝です。</li>
+      </ul>
+      <button id="confirmRulesBtn" type="button" class="mt-6 w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-sm transition">
+        わかった！
+      </button>
+    </div>
+  </div>
+
+  <!-- Firebase & Game Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+    import {
+      getDatabase,
+      ref,
+      set,
+      get,
+      update,
+      onValue,
+      onDisconnect,
+      remove
+    } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
+
+    // Your web app's Firebase configuration
+    const firebaseConfig = {
+      apiKey: "AIzaSyCvP7T3fS5vAXdpHAFhR8yFXgP8FFDC5Ms",
+      authDomain: "teck-70859.firebaseapp.com",
+      databaseURL: "https://teck-70859-default-rtdb.firebaseio.com",
+      projectId: "teck-70859",
+      storageBucket: "teck-70859.firebasestorage.app",
+      messagingSenderId: "876736580243",
+      appId: "1:876736580243:web:cadbdaa6a03ca1aed1db66"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    // ---------- Sound Engine (Web Audio API) ----------
+    let audioCtx = null;
+    let soundEnabled = true;
+
+    function ensureAudio() {
+      if (!soundEnabled) return null;
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq, duration = 0.08, type = 'sine', gainVal = 0.12) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, ctx.currentTime);
+      gain.gain.setValueAtTime(gainVal, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + duration);
+    }
+
+    function playSound(kind) {
+      if (!soundEnabled) return;
+      if (kind === 'start') {
+        playTone(523.25, 0.07, 'triangle', 0.14);
+        setTimeout(() => playTone(659.25, 0.09, 'triangle', 0.14), 60);
+      } else if (kind === 'stop') {
+        playTone(880, 0.09, 'sine', 0.15);
+      } else if (kind === 'bust') {
+        playTone(180, 0.18, 'sawtooth', 0.18);
+        setTimeout(() => playTone(130, 0.3, 'sawtooth', 0.18), 140);
+      } else if (kind === 'champion') {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          setTimeout(() => playTone(f, 0.22, 'triangle', 0.18), i * 110);
+        });
+      }
+    }
+
+    // ---------- Persistent Player Identity ----------
+    function generateId(len = 10) {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let out = '';
+      for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      return out;
+    }
+
+    let myPlayerId = '';
+    try {
+      myPlayerId = localStorage.getItem('dont_exceed_pid') || '';
+      if (!myPlayerId) {
+        myPlayerId = 'P_' + generateId(8);
+        localStorage.setItem('dont_exceed_pid', myPlayerId);
+      }
+      const savedName = localStorage.getItem('dont_exceed_name');
+      if (savedName) {
+        document.getElementById('playerNameInput').value = savedName;
+      }
+    } catch {
+      myPlayerId = 'P_' + generateId(8);
+    }
+
+    // ---------- App State ----------
+    let mode = 'online'; // 'online' | 'cpu'
+    let currentRoomId = null;
+    let roomUnsubscribe = null;
+    let roomData = null;
+    let prevTurnStateSnapshot = null;
+    let prevHistoryLenSnapshot = 0;
+    let prevRoundSnapshot = 0;
+    let rafId = null;
+    let cpuTimeoutId = null;
+    let lastLocalStartMs = 0;
+    let lastCelebratedMatchId = null;
+
+    // ---------- DOM Elements ----------
+    const homeScreen = document.getElementById('homeScreen');
+    const lobbyScreen = document.getElementById('lobbyScreen');
+    const gameScreen = document.getElementById('gameScreen');
+    const leaveRoomBtn = document.getElementById('leaveRoomBtn');
+    const errorBanner = document.getElementById('errorBanner');
+    const errorBannerText = document.getElementById('errorBannerText');
+
+    // ---------- Helpers ----------
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-800 border-slate-600 text-slate-100',
+        success: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-100',
+        error: 'bg-rose-950/95 border-rose-500/60 text-rose-100'
+      };
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-xs font-bold shadow-xl pop-in ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s';
+        setTimeout(() => el.remove(), 260);
+      }, 2600);
+    }
+
+    function showError(msg) {
+      errorBannerText.textContent = msg;
+      errorBanner.classList.remove('hidden');
+    }
+
+    function hideError() {
+      errorBanner.classList.add('hidden');
+    }
+
+    function randomTargetSeconds() {
+      const hundredths = Math.floor(Math.random() * 996) + 5; // 0.05 .. 10.00
+      return Number((hundredths / 100).toFixed(2));
+    }
+
+    function formatSec(val) {
+      return Number(val || 0).toFixed(2);
+    }
+
+    function getPlayerNameInput() {
+      const raw = document.getElementById('playerNameInput').value.trim();
+      const name = raw || 'プレイヤー' + myPlayerId.slice(-3);
+      try {
+        localStorage.setItem('dont_exceed_name', name);
+      } catch {}
+      return name;
+    }
+
+    function switchScreen(screen) {
+      homeScreen.classList.add('hidden');
+      lobbyScreen.classList.add('hidden');
+      gameScreen.classList.add('hidden');
+      homeScreen.classList.remove('flex');
+      lobbyScreen.classList.remove('flex');
+      gameScreen.classList.remove('flex');
+
+      if (screen === 'home') {
+        homeScreen.classList.remove('hidden');
+        homeScreen.classList.add('flex');
+        leaveRoomBtn.classList.add('hidden');
+      } else if (screen === 'lobby') {
+        lobbyScreen.classList.remove('hidden');
+        lobbyScreen.classList.add('flex');
+        leaveRoomBtn.classList.remove('hidden');
+      } else if (screen === 'game') {
+        gameScreen.classList.remove('hidden');
+        gameScreen.classList.add('flex');
+        leaveRoomBtn.classList.remove('hidden');
+      }
+    }
+
+    function stopTimers() {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (cpuTimeoutId) {
+        clearTimeout(cpuTimeoutId);
+        cpuTimeoutId = null;
+      }
+    }
+
+    // ---------- Online Room Actions (Firebase RTDB) ----------
+    async function createRoom() {
+      hideError();
+      const playerName = getPlayerNameInput();
+      const roomId = generateId(6);
+      const roomRef = ref(db, `rooms/${roomId}`);
+
+      const initialRoom = {
+        roomId,
+        hostId: myPlayerId,
+        status: 'lobby',
+        maxPlayers: 4,
+        blindMode: true,
+        createdAt: Date.now(),
+        round: 1,
+        targetTime: 0,
+        currentTime: 0,
+        turnIndex: 0,
+        turnState: 'waiting_start',
+        turnStartedAt: 0,
+        playerOrder: [myPlayerId],
+        players: {
+          [myPlayerId]: {
+            id: myPlayerId,
+            name: playerName,
+            score: 0,
+            joinedAt: Date.now()
+          }
+        },
+        history: [],
+        roundResults: []
+      };
+
+      try {
+        await set(roomRef, initialRoom);
+        mode = 'online';
+        subscribeToRoom(roomId);
+        showToast(`部屋 ${roomId} を作成しました`, 'success');
+      } catch (err) {
+        showError(`部屋の作成に失敗しました: ${err.message}`);
+      }
+    }
+
+    async function joinRoom() {
+      hideError();
+      const rawId = document.getElementById('roomIdInput').value.trim().toUpperCase();
+      if (rawId.length < 4) {
+        showToast('正しい部屋IDを入力してください', 'error');
+        return;
+      }
+      const playerName = getPlayerNameInput();
+      const roomRef = ref(db, `rooms/${rawId}`);
+
+      try {
+        const snap = await get(roomRef);
+        if (!snap.exists()) {
+          showToast('その部屋IDは見つかりませんでした', 'error');
+          return;
+        }
+        const data = snap.val();
+        const players = data.players || {};
+        const alreadyIn = Boolean(players[myPlayerId]);
+
+        if (!alreadyIn) {
+          const count = Object.keys(players).length;
+          if (count >= (data.maxPlayers || 4)) {
+            showToast('この部屋は満員です（最大4人）', 'error');
+            return;
+          }
+          if (data.status !== 'lobby') {
+            showToast('この部屋はすでに対戦中です', 'error');
+            return;
+          }
+          const order = Array.isArray(data.playerOrder) ? [...data.playerOrder] : Object.keys(players);
+          if (!order.includes(myPlayerId)) order.push(myPlayerId);
+
+          await update(roomRef, {
+            [`players/${myPlayerId}`]: {
+              id: myPlayerId,
+              name: playerName,
+              score: 0,
+              joinedAt: Date.now()
+            },
+            playerOrder: order
+          });
+        } else {
+          await update(ref(db, `rooms/${rawId}/players/${myPlayerId}`), {
+            name: playerName
+          });
+        }
+
+        mode = 'online';
+        subscribeToRoom(rawId);
+        showToast(`部屋 ${rawId} に参加しました`, 'success');
+      } catch (err) {
+        showError(`部屋への参加に失敗しました: ${err.message}`);
+      }
+    }
+
+    function subscribeToRoom(roomId) {
+      if (roomUnsubscribe) {
+        roomUnsubscribe();
+        roomUnsubscribe = null;
+      }
+      currentRoomId = roomId;
+      prevTurnStateSnapshot = null;
+      prevHistoryLenSnapshot = 0;
+      prevRoundSnapshot = 0;
+
+      const roomRef = ref(db, `rooms/${roomId}`);
+      const playerRef = ref(db, `rooms/${roomId}/players/${myPlayerId}`);
+
+      try {
+        onDisconnect(playerRef).update({ disconnectedAt: Date.now() }).catch(() => {});
+      } catch {}
+
+      roomUnsubscribe = onValue(roomRef, (snapshot) => {
+        if (!snapshot.exists()) {
+          showToast('部屋が解散されました', 'info');
+          leaveRoomLocal();
+          return;
+        }
+        roomData = snapshot.val();
+        handleRemoteTransitionFeedback();
+        renderRoomState();
+      }, (err) => {
+        showError(`リアルタイム同期エラー: ${err.message}`);
+      });
+    }
+
+    function handleRemoteTransitionFeedback() {
+      if (!roomData) return;
+      const order = roomData.playerOrder || [];
+      const players = roomData.players || {};
+      const activeId = order[roomData.turnIndex];
+      const activeName = players[activeId]?.name || 'プレイヤー';
+      const history = Array.isArray(roomData.history) ? roomData.history : [];
+      const round = Number(roomData.round || 1);
+
+      if (prevRoundSnapshot !== round) {
+        prevRoundSnapshot = round;
+        prevHistoryLenSnapshot = history.length;
+        prevTurnStateSnapshot = roomData.turnState;
+        return;
+      }
+
+      // Detect when ANY player starts their timer
+      if (
+        roomData.status === 'playing' &&
+        prevTurnStateSnapshot === 'waiting_start' &&
+        roomData.turnState === 'running'
+      ) {
+        if (activeId !== myPlayerId) {
+          playSound('start');
+          showToast(`▶ ${activeName} がタイマーをスタート！`, 'info');
+        }
+      }
+
+      // Detect when ANY player stops their timer
+      if (history.length > prevHistoryLenSnapshot) {
+        const latest = history[history.length - 1];
+        if (latest && latest.playerId !== myPlayerId) {
+          if (latest.busted) {
+            playSound('bust');
+            showToast(`💥 ${latest.playerName} がバースト！`, 'error');
+          } else {
+            playSound('stop');
+            showToast(`🛑 ${latest.playerName} がストップ！（セーフ）`, 'success');
+          }
+        }
+      }
+
+      prevTurnStateSnapshot = roomData.turnState;
+      prevHistoryLenSnapshot = history.length;
+    }
+
+    async function leaveRoom() {
+      stopTimers();
+      if (mode === 'online' && currentRoomId) {
+        try {
+          const roomRef = ref(db, `rooms/${currentRoomId}`);
+          if (roomData && roomData.hostId === myPlayerId && roomData.status === 'lobby') {
+            const others = (roomData.playerOrder || []).filter(id => id !== myPlayerId);
+            if (others.length === 0) {
+              await remove(roomRef);
+            } else {
+              await update(roomRef, {
+                hostId: others[0],
+                playerOrder: others,
+                [`players/${myPlayerId}`]: null
+              });
+            }
+          } else if (roomData && roomData.status === 'lobby') {
+            const others = (roomData.playerOrder || []).filter(id => id !== myPlayerId);
+            await update(roomRef, {
+              playerOrder: others,
+              [`players/${myPlayerId}`]: null
+            });
+          }
+        } catch {}
+      }
+      leaveRoomLocal();
+    }
+
+    function leaveRoomLocal() {
+      stopTimers();
+      if (roomUnsubscribe) {
+        roomUnsubscribe();
+        roomUnsubscribe = null;
+      }
+      currentRoomId = null;
+      roomData = null;
+      prevTurnStateSnapshot = null;
+      prevHistoryLenSnapshot = 0;
+      prevRoundSnapshot = 0;
+      mode = 'online';
+      switchScreen('home');
+    }
+
+    // ---------- CPU Offline Practice Mode ----------
+    function startCpuMode() {
+      hideError();
+      mode = 'cpu';
+      currentRoomId = 'CPU-PRACTICE';
+      const playerName = getPlayerNameInput();
+
+      roomData = {
+        roomId: 'CPU練習',
+        hostId: myPlayerId,
+        status: 'playing',
+        maxPlayers: 2,
+        blindMode: true,
+        round: 1,
+        targetTime: randomTargetSeconds(),
+        currentTime: 0,
+        turnIndex: 0,
+        turnState: 'waiting_start',
+        turnStartedAt: 0,
+        playerOrder: [myPlayerId, 'CPU_BOT'],
+        players: {
+          [myPlayerId]: { id: myPlayerId, name: playerName, score: 0 },
+          CPU_BOT: { id: 'CPU_BOT', name: '🤖 CPUロボ', score: 0 }
+        },
+        history: [],
+        roundResults: []
+      };
+      renderRoomState();
+    }
+
+    function scheduleCpuTurnIfNeeded() {
+      if (mode !== 'cpu' || !roomData || roomData.status !== 'playing') return;
+      const activeId = roomData.playerOrder[roomData.turnIndex];
+      if (activeId !== 'CPU_BOT') return;
+
+      if (roomData.turnState === 'waiting_start') {
+        cpuTimeoutId = setTimeout(() => {
+          if (!roomData || roomData.status !== 'playing') return;
+          roomData.turnState = 'running';
+          roomData.turnStartedAt = Date.now();
+          lastLocalStartMs = performance.now();
+          playSound('start');
+          showToast('▶ 🤖 CPUロボ がタイマーをスタート！', 'info');
+          renderRoomState();
+        }, 850);
+      } else if (roomData.turnState === 'running') {
+        const remaining = Math.max(0, roomData.targetTime - roomData.currentTime);
+        let plannedDelta;
+        if (remaining <= 0.12) {
+          plannedDelta = 0.08 + Math.random() * 0.12;
+        } else {
+          const ratio = 0.25 + Math.random() * 0.62;
+          plannedDelta = remaining * ratio;
+          if (Math.random() < 0.15) {
+            plannedDelta = remaining + 0.04 + Math.random() * 0.35;
+          }
+        }
+        const delayMs = Math.max(250, Math.round(plannedDelta * 1000));
+        cpuTimeoutId = setTimeout(() => {
+          if (!roomData || roomData.status !== 'playing' || roomData.turnState !== 'running') return;
+          const elapsed = (performance.now() - lastLocalStartMs) / 1000;
+          const stoppedAt = Number((roomData.currentTime + elapsed).toFixed(2));
+          applyStopResult(stoppedAt, 'CPU_BOT');
+        }, delayMs);
+      }
+    }
+
+    // ---------- Game Transitions ----------
+    async function startGameFromLobby() {
+      if (!roomData || roomData.hostId !== myPlayerId) return;
+      const order = roomData.playerOrder || [];
+      if (order.length < 2) {
+        showToast('2人以上のプレイヤーが必要です', 'error');
+        return;
+      }
+
+      const updates = {
+        status: 'playing',
+        round: 1,
+        targetTime: randomTargetSeconds(),
+        currentTime: 0,
+        turnIndex: 0,
+        turnState: 'waiting_start',
+        turnStartedAt: 0,
+        history: [],
+        roundResults: [],
+        roundWinnerId: null,
+        roundWinnerName: null,
+        matchWinnerId: null,
+        matchWinnerName: null,
+        lastStop: null
+      };
+      order.forEach(pid => {
+        updates[`players/${pid}/score`] = 0;
+      });
+
+      if (mode === 'online') {
+        await update(ref(db, `rooms/${currentRoomId}`), updates);
+      } else {
+        Object.assign(roomData, updates);
+        renderRoomState();
+      }
+    }
+
+    async function handleStartTurn() {
+      if (!roomData || roomData.status !== 'playing' || roomData.turnState !== 'waiting_start') return;
+      const activeId = roomData.playerOrder[roomData.turnIndex];
+      if (activeId !== myPlayerId) return;
+
+      lastLocalStartMs = performance.now();
+      playSound('start');
+
+      if (mode === 'online') {
+        await update(ref(db, `rooms/${currentRoomId}`), {
+          turnState: 'running',
+          turnStartedAt: Date.now()
+        });
+      } else {
+        roomData.turnState = 'running';
+        roomData.turnStartedAt = Date.now();
+        renderRoomState();
+      }
+    }
+
+    async function handleStopTurn() {
+      if (!roomData || roomData.status !== 'playing' || roomData.turnState !== 'running') return;
+      const activeId = roomData.playerOrder[roomData.turnIndex];
+      if (activeId !== myPlayerId) return;
+
+      const elapsed = lastLocalStartMs
+        ? (performance.now() - lastLocalStartMs) / 1000
+        : (Date.now() - roomData.turnStartedAt) / 1000;
+
+      if (elapsed < 0.05) return;
+
+      const stoppedAt = Number((roomData.currentTime + elapsed).toFixed(2));
+      await applyStopResult(stoppedAt, myPlayerId);
+    }
+
+    async function applyStopResult(stoppedAt, actorId) {
+      const order = roomData.playerOrder || [];
+      const players = roomData.players || {};
+      const actorName = players[actorId]?.name || 'プレイヤー';
+      const fromTime = Number(roomData.currentTime || 0);
+      const target = Number(roomData.targetTime);
+      const busted = stoppedAt > target;
+
+      const history = Array.isArray(roomData.history) ? [...roomData.history] : [];
+      history.push({
+        playerId: actorId,
+        playerName: actorName,
+        fromTime,
+        toTime: stoppedAt,
+        busted
+      });
+
+      const lastStop = {
+        playerId: actorId,
+        playerName: actorName,
+        fromTime,
+        toTime: stoppedAt,
+        busted
+      };
+
+      if (!busted) {
+        playSound('stop');
+        if (mode === 'cpu' && actorId !== myPlayerId) {
+          showToast(`🛑 ${actorName} がストップ！（セーフ）`, 'success');
+        }
+        const nextIndex = (roomData.turnIndex + 1) % order.length;
+        const updates = {
+          currentTime: stoppedAt,
+          turnIndex: nextIndex,
+          turnState: 'waiting_start',
+          turnStartedAt: 0,
+          history,
+          lastStop
+        };
+        if (mode === 'online') {
+          await update(ref(db, `rooms/${currentRoomId}`), updates);
+        } else {
+          Object.assign(roomData, updates);
+          renderRoomState();
+        }
+        return;
+      }
+
+      // BUSTED! Determine round winner
+      playSound('bust');
+      const updates = {
+        currentTime: stoppedAt,
+        turnState: 'waiting_start',
+        turnStartedAt: 0,
+        history,
+        lastStop
+      };
+
+      let winnerNameDisplay = '';
+      let winnerId = null;
+      const newScores = {};
+      order.forEach(pid => {
+        newScores[pid] = Number(players[pid]?.score || 0);
+      });
+
+      if (history.length === 1) {
+        const others = order.filter(pid => pid !== actorId);
+        others.forEach(pid => {
+          newScores[pid] += 1;
+        });
+        winnerId = others.length === 1 ? others[0] : 'ALL_OTHERS';
+        winnerNameDisplay = others.map(pid => players[pid]?.name).join(' & ');
+      } else {
+        const prevEntry = history[history.length - 2];
+        winnerId = prevEntry.playerId;
+        newScores[winnerId] += 1;
+        winnerNameDisplay = prevEntry.playerName;
+      }
+
+      order.forEach(pid => {
+        updates[`players/${pid}/score`] = newScores[pid];
+      });
+
+      const roundResults = Array.isArray(roomData.roundResults) ? [...roomData.roundResults] : [];
+      roundResults.push({
+        round: Number(roomData.round || 1),
+        winnerName: winnerNameDisplay,
+        loserName: actorName
+      });
+      updates.roundResults = roundResults;
+
+      const championId = order.find(pid => newScores[pid] >= 3);
+      if (championId) {
+        updates.status = 'match_end';
+        updates.roundWinnerId = winnerId;
+        updates.roundWinnerName = winnerNameDisplay;
+        updates.matchWinnerId = championId;
+        updates.matchWinnerName = players[championId]?.name || '優勝者';
+      } else {
+        updates.status = 'round_end';
+        updates.roundWinnerId = winnerId;
+        updates.roundWinnerName = winnerNameDisplay;
+      }
+
+      if (mode === 'online') {
+        await update(ref(db, `rooms/${currentRoomId}`), updates);
+      } else {
+        order.forEach(pid => {
+          roomData.players[pid].score = newScores[pid];
+        });
+        Object.assign(roomData, {
+          currentTime: updates.currentTime,
+          turnState: updates.turnState,
+          turnStartedAt: 0,
+          history: updates.history,
+          lastStop: updates.lastStop,
+          status: updates.status,
+          roundWinnerId: updates.roundWinnerId,
+          roundResults: updates.roundResults,
+          roundWinnerName: updates.roundWinnerName,
+          matchWinnerId: updates.matchWinnerId || null,
+          matchWinnerName: updates.matchWinnerName || null
+        });
+        renderRoomState();
+      }
+    }
+
+    async function startNextRound() {
+      if (!roomData || roomData.hostId !== myPlayerId) return;
+      const nextRound = Number(roomData.round || 1) + 1;
+      const order = roomData.playerOrder || [];
+      const startTurnIndex = (nextRound - 1) % order.length;
+
+      const updates = {
+        status: 'playing',
+        round: nextRound,
+        targetTime: randomTargetSeconds(),
+        currentTime: 0,
+        turnIndex: startTurnIndex,
+        turnState: 'waiting_start',
+        turnStartedAt: 0,
+        history: [],
+        roundWinnerId: null,
+        roundWinnerName: null,
+        lastStop: null
+      };
+
+      if (mode === 'online') {
+        await update(ref(db, `rooms/${currentRoomId}`), updates);
+      } else {
+        Object.assign(roomData, updates);
+        renderRoomState();
+      }
+    }
+
+    // ---------- Rendering ----------
+    function renderRoomState() {
+      if (!roomData) return;
+
+      if (roomData.status === 'lobby') {
+        stopTimers();
+        switchScreen('lobby');
+        renderLobby();
+      } else {
+        switchScreen('game');
+        renderGame();
+      }
+    }
+
+    function renderLobby() {
+      document.getElementById('lobbyRoomId').textContent = roomData.roomId;
+      document.getElementById('lobbyModeBadge').textContent = '経過秒数: 非表示（決着時公開）';
+
+      const order = roomData.playerOrder || [];
+      const players = roomData.players || {};
+      document.getElementById('lobbyPlayerCount').textContent = `${order.length} / ${roomData.maxPlayers || 4} 人`;
+
+      const listEl = document.getElementById('lobbyPlayersList');
+      listEl.innerHTML = '';
+
+      for (let i = 0; i < 4; i++) {
+        const pid = order[i];
+        const p = pid ? players[pid] : null;
+        const card = document.createElement('div');
+        if (p) {
+          const isHost = pid === roomData.hostId;
+          const isMe = pid === myPlayerId;
+          card.className = `p-3.5 rounded-xl border flex items-center justify-between ${
+            isMe ? 'bg-cyan-950/30 border-cyan-500/40' : 'bg-slate-950/70 border-slate-800'
+          }`;
+          card.innerHTML = `
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-8 h-8 rounded-lg bg-slate-800 flex items-center justify-center font-bold text-xs text-cyan-300 shrink-0">
+                P${i + 1}
+              </div>
+              <div class="truncate font-bold text-sm text-white">${escapeHtml(p.name)}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${isMe ? '<span class="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 text-[10px] font-bold">あなた</span>' : ''}
+              ${isHost ? '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">ホスト</span>' : ''}
+            </div>
+          `;
+        } else {
+          card.className = 'p-3.5 rounded-xl border border-dashed border-slate-800 bg-slate-950/30 flex items-center gap-2.5 text-slate-600';
+          card.innerHTML = `
+            <div class="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center font-bold text-xs">P${i + 1}</div>
+            <span class="text-xs font-medium">参加待ち...</span>
+          `;
+        }
+        listEl.appendChild(card);
+      }
+
+      const startBtn = document.getElementById('startGameBtn');
+      const hintText = document.getElementById('lobbyHintText');
+      const isHost = roomData.hostId === myPlayerId;
+
+      if (isHost) {
+        startBtn.classList.remove('hidden');
+        startBtn.disabled = order.length < 2;
+        hintText.textContent = order.length < 2
+          ? 'あと1人以上参加すると開始できます（最大4人）。'
+          : '準備完了！ゲームを開始できます。';
+      } else {
+        startBtn.classList.add('hidden');
+        hintText.textContent = 'ホストがゲームを開始するのを待っています...';
+      }
+    }
+
+    function renderGame() {
+      stopTimers();
+
+      const order = roomData.playerOrder || [];
+      const players = roomData.players || {};
+      const activeId = order[roomData.turnIndex];
+      const activeName = players[activeId]?.name || 'プレイヤー';
+      const isMyTurn = activeId === myPlayerId && roomData.status === 'playing';
+      const isHost = roomData.hostId === myPlayerId;
+      const target = Number(roomData.targetTime || 0);
+      const baseTime = Number(roomData.currentTime || 0);
+      const isRoundRevealed = roomData.status === 'round_end' || roomData.status === 'match_end';
+
+      document.getElementById('roundNumberText').textContent = roomData.round || 1;
+      document.getElementById('targetTimeText').innerHTML = `${formatSec(target)}<span class="text-sm ml-0.5">s</span>`;
+      document.getElementById('gaugeTargetLabel').textContent = `LIMIT: ${formatSec(target)}s`;
+      document.getElementById('roomBadgeInGame').textContent = mode === 'online' ? `部屋ID: ${roomData.roomId}` : 'CPU練習モード';
+
+      // Hide start value during play, reveal when round ends
+      document.getElementById('turnStartFromText').textContent = isRoundRevealed
+        ? `${formatSec(baseTime)}s`
+        : '?.??s（非公開）';
+
+      // Live Broadcast Banner (shows everyone when someone started or stopped)
+      const broadcastBanner = document.getElementById('liveBroadcastBanner');
+      const broadcastDot = document.getElementById('liveBroadcastDot');
+      const broadcastText = document.getElementById('liveBroadcastText');
+      const broadcastTag = document.getElementById('liveBroadcastStateTag');
+      const last = roomData.lastStop;
+
+      if (roomData.status === 'playing') {
+        if (roomData.turnState === 'running') {
+          broadcastBanner.className = 'rounded-xl px-4 py-3 border bg-cyan-950/60 border-cyan-500/60 flex items-center justify-between gap-3 transition-all';
+          broadcastDot.className = 'w-3 h-3 rounded-full bg-cyan-400 animate-ping shrink-0';
+          broadcastText.textContent = `${activeName} がタイマーをスタートしました！（計測中...）`;
+          broadcastTag.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-cyan-500/20 text-cyan-300 shrink-0';
+          broadcastTag.textContent = '計測中';
+        } else if (last) {
+          broadcastBanner.className = 'rounded-xl px-4 py-3 border bg-emerald-950/40 border-emerald-500/40 flex items-center justify-between gap-3 transition-all';
+          broadcastDot.className = 'w-3 h-3 rounded-full bg-emerald-400 shrink-0';
+          broadcastText.textContent = `${last.playerName} がストップしました（セーフ ✓） → 次は ${activeName} のスタート待ち`;
+          broadcastTag.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-500/20 text-emerald-300 shrink-0';
+          broadcastTag.textContent = '引き継ぎ';
+        } else {
+          broadcastBanner.className = 'rounded-xl px-4 py-3 border bg-slate-900/90 border-slate-700 flex items-center justify-between gap-3 transition-all';
+          broadcastDot.className = 'w-3 h-3 rounded-full bg-amber-400 shrink-0';
+          broadcastText.textContent = `${activeName} のスタートを待っています...`;
+          broadcastTag.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-800 text-slate-300 shrink-0';
+          broadcastTag.textContent = '開始待ち';
+        }
+      } else {
+        broadcastBanner.className = 'rounded-xl px-4 py-3 border bg-rose-950/50 border-rose-500/50 flex items-center justify-between gap-3 transition-all';
+        broadcastDot.className = 'w-3 h-3 rounded-full bg-rose-500 shrink-0';
+        broadcastText.textContent = last
+          ? `${last.playerName} が ${formatSec(last.toTime)}s でストップし、バーストしました！`
+          : 'ラウンド終了';
+        broadcastTag.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-500/20 text-rose-300 shrink-0';
+        broadcastTag.textContent = '結果公開';
+      }
+
+      // Scoreboard Cards with live status
+      const grid = document.getElementById('gamePlayersGrid');
+      grid.innerHTML = '';
+      order.forEach((pid) => {
+        const p = players[pid];
+        if (!p) return;
+        const isActive = roomData.status === 'playing' && pid === activeId;
+        const isRunningMe = isActive && roomData.turnState === 'running';
+        const isMe = pid === myPlayerId;
+        const score = Number(p.score || 0);
+        const stars = '●'.repeat(score) + '○'.repeat(Math.max(0, 3 - score));
+
+        let statusBadge = '';
+        if (isRunningMe) {
+          statusBadge = '<span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/25 text-cyan-300 font-extrabold animate-pulse">計測中</span>';
+        } else if (isActive) {
+          statusBadge = '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">開始待ち</span>';
+        } else if (last && last.playerId === pid && roomData.status === 'playing') {
+          statusBadge = '<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">停止 ✓</span>';
+        }
+
+        const card = document.createElement('div');
+        card.className = `rounded-xl p-3 border transition ${
+          isRunningMe
+            ? 'bg-cyan-950/70 border-cyan-400 shadow-lg shadow-cyan-500/20'
+            : isActive
+            ? 'bg-cyan-950/40 border-cyan-500/60'
+            : 'bg-slate-900/80 border-slate-800'
+        }`;
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-xs font-bold truncate ${isActive ? 'text-cyan-300' : 'text-slate-200'}">
+              ${isActive ? '▶ ' : ''}${escapeHtml(p.name)}
+            </span>
+            <div class="flex items-center gap-1 shrink-0">
+              ${statusBadge}
+              ${isMe ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">YOU</span>' : ''}
+            </div>
+          </div>
+          <div class="mt-1.5 flex items-center justify-between">
+            <span class="font-mono-num text-xs tracking-widest text-amber-400">${stars}</span>
+            <span class="text-xs font-mono-num font-bold text-slate-400">${score}/3</span>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+
+      // Turn Badge & Overlays
+      const turnBadge = document.getElementById('turnBadge');
+      const mainBtn = document.getElementById('mainActionBtn');
+      const actionArea = document.getElementById('actionArea');
+      const roundOverlay = document.getElementById('roundResultOverlay');
+      const matchOverlay = document.getElementById('matchResultOverlay');
+      const stageCard = document.getElementById('timerStageCard');
+
+      roundOverlay.classList.add('hidden');
+      matchOverlay.classList.add('hidden');
+      actionArea.classList.remove('hidden');
+      stageCard.classList.remove('danger-glow', 'running-glow');
+
+      if (roomData.status === 'playing') {
+        if (isMyTurn) {
+          turnBadge.className = 'px-4 py-1.5 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-cyan-500/20 text-cyan-300 border border-cyan-400/50';
+          turnBadge.textContent = roomData.turnState === 'running' ? '🔥 あなたのターン！感覚で止めろ！' : '⚡ あなたのターン！';
+        } else {
+          turnBadge.className = 'px-4 py-1.5 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-slate-800 text-slate-300 border border-slate-700';
+          turnBadge.textContent = roomData.turnState === 'running' ? `⏱ ${activeName} が計測中...` : `${activeName} のターン`;
+        }
+
+        if (isMyTurn) {
+          mainBtn.disabled = false;
+          if (roomData.turnState === 'waiting_start') {
+            mainBtn.className = 'w-full py-4 sm:py-5 rounded-2xl font-extrabold text-lg sm:text-xl shadow-xl transition active:scale-[0.98] bg-gradient-to-r from-emerald-400 to-cyan-500 hover:from-emerald-300 hover:to-cyan-400 text-slate-950 shadow-cyan-500/25';
+            mainBtn.textContent = 'スタート (SPACE)';
+          } else {
+            mainBtn.className = 'w-full py-4 sm:py-5 rounded-2xl font-extrabold text-lg sm:text-xl shadow-xl transition active:scale-[0.98] bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-slate-950 shadow-rose-500/30';
+            mainBtn.textContent = 'ストップ！ (SPACE)';
+          }
+        } else {
+          mainBtn.disabled = true;
+          mainBtn.className = 'w-full py-4 sm:py-5 rounded-2xl font-extrabold text-lg sm:text-xl bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed';
+          mainBtn.textContent = roomData.turnState === 'running' ? `${activeName} が計測中...` : `${activeName} の開始待ち...`;
+        }
+      } else if (roomData.status === 'round_end') {
+        actionArea.classList.add('hidden');
+        roundOverlay.classList.remove('hidden');
+        turnBadge.className = 'px-4 py-1.5 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-rose-500/20 text-rose-300 border border-rose-500/50';
+        turnBadge.textContent = '💥 バースト！ラウンド終了';
+
+        const badge = document.getElementById('roundResultBadge');
+        badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-extrabold mb-2 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        badge.textContent = `ラウンド ${roomData.round} 勝者`;
+
+        document.getElementById('roundResultTitle').textContent = `${roomData.roundWinnerName} の勝利！`;
+        document.getElementById('roundResultDesc').textContent = last
+          ? `${last.playerName} が ${formatSec(last.toTime)}s でストップ（目標 ${formatSec(target)}s を超過）`
+          : '';
+
+        const nextBtn = document.getElementById('nextRoundBtn');
+        const waitText = document.getElementById('waitingHostNextText');
+        if (isHost) {
+          nextBtn.classList.remove('hidden');
+          waitText.classList.add('hidden');
+        } else {
+          nextBtn.classList.add('hidden');
+          waitText.classList.remove('hidden');
+        }
+      } else if (roomData.status === 'match_end') {
+        actionArea.classList.add('hidden');
+        matchOverlay.classList.remove('hidden');
+        turnBadge.className = 'px-4 py-1.5 rounded-full text-xs sm:text-sm font-extrabold tracking-wide bg-amber-500/20 text-amber-300 border border-amber-400/50';
+        turnBadge.textContent = '🏆 決着！';
+
+        document.getElementById('matchWinnerName').textContent = `${roomData.matchWinnerName} の優勝！`;
+        const summary = order.map(pid => `${players[pid]?.name}: ${players[pid]?.score || 0}勝`).join(' / ');
+        document.getElementById('matchFinalScoreText').textContent = summary;
+
+        const rematchBtn = document.getElementById('rematchBtn');
+        const waitRematch = document.getElementById('waitingHostRematchText');
+        if (isHost) {
+          rematchBtn.classList.remove('hidden');
+          waitRematch.classList.add('hidden');
+        } else {
+          rematchBtn.classList.add('hidden');
+          waitRematch.classList.remove('hidden');
+        }
+
+        const matchKey = `${roomData.roomId}_${roomData.round}_${roomData.matchWinnerId}`;
+        if (lastCelebratedMatchId !== matchKey) {
+          lastCelebratedMatchId = matchKey;
+          playSound('champion');
+          if (typeof confetti === 'function') {
+            confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
+          }
+        }
+      }
+
+      // Round Progression Pills: show who won each round (no seconds)
+      const histEl = document.getElementById('roundHistoryList');
+      const roundResults = Array.isArray(roomData.roundResults) ? roomData.roundResults : [];
+      const pills = roundResults.map(r => {
+        return `<div class="px-3 py-1.5 rounded-lg border bg-emerald-950/50 border-emerald-500/40 text-emerald-200 font-bold">
+          <span>R${r.round}: 🏆 ${escapeHtml(r.winnerName)} 勝利</span>
+        </div>`;
+      });
+      if (roomData.status === 'playing') {
+        pills.push(`<div class="px-3 py-1.5 rounded-lg border bg-cyan-950/40 border-cyan-500/40 text-cyan-300 font-bold">
+          <span>R${roomData.round || 1}: 対戦中...</span>
+        </div>`);
+      }
+      histEl.innerHTML = pills.length > 0
+        ? pills.join('')
+        : '<span class="text-slate-500">まだ記録はありません</span>';
+
+      // Timer display & animation loop
+      if (roomData.status === 'playing' && roomData.turnState === 'running') {
+        updateTimerHiddenRunning();
+        stageCard.classList.add('running-glow');
+
+        // Keep background check for safety auto-bust on active player's client
+        if (isMyTurn) {
+          const startTimeMs = lastLocalStartMs || performance.now();
+          const tick = () => {
+            if (!roomData || roomData.status !== 'playing' || roomData.turnState !== 'running') return;
+            const elapsed = (performance.now() - startTimeMs) / 1000;
+            const liveVal = baseTime + elapsed;
+            if (liveVal > target + 3.0) {
+              applyStopResult(Number(liveVal.toFixed(2)), myPlayerId);
+              return;
+            }
+            rafId = requestAnimationFrame(tick);
+          };
+          rafId = requestAnimationFrame(tick);
+        }
+      } else if (isRoundRevealed) {
+        updateTimerRevealed(baseTime, target);
+      } else {
+        updateTimerHiddenWaiting();
+      }
+
+      scheduleCpuTurnIfNeeded();
+    }
+
+    function updateTimerHiddenWaiting() {
+      const displayEl = document.getElementById('mainTimerDisplay');
+      const remEl = document.getElementById('remainingTimeText');
+      const barEl = document.getElementById('timerProgressBar');
+
+      displayEl.textContent = '?.??';
+      displayEl.className = 'text-6xl sm:text-7xl md:text-8xl font-mono-num font-extrabold tracking-tight text-slate-300';
+      remEl.innerHTML = '?.??<span class="text-xs ml-0.5">s</span>';
+      remEl.className = 'text-lg sm:text-2xl font-mono-num font-extrabold text-amber-300 mt-0.5';
+      barEl.style.width = '100%';
+      barEl.className = 'h-full rounded-full bg-slate-800';
+    }
+
+    function updateTimerHiddenRunning() {
+      const displayEl = document.getElementById('mainTimerDisplay');
+      const remEl = document.getElementById('remainingTimeText');
+      const barEl = document.getElementById('timerProgressBar');
+
+      displayEl.textContent = '?.??';
+      displayEl.className = 'text-6xl sm:text-7xl md:text-8xl font-mono-num font-extrabold tracking-tight text-cyan-300 animate-pulse';
+      remEl.innerHTML = '計測中<span class="text-xs ml-0.5">...</span>';
+      remEl.className = 'text-lg sm:text-2xl font-extrabold text-cyan-300 mt-0.5 animate-pulse';
+      barEl.style.width = '100%';
+      barEl.className = 'h-full rounded-full bg-gradient-to-r from-cyan-500 via-blue-500 to-cyan-500 animate-pulse';
+    }
+
+    function updateTimerRevealed(val, target) {
+      const displayEl = document.getElementById('mainTimerDisplay');
+      const remEl = document.getElementById('remainingTimeText');
+      const barEl = document.getElementById('timerProgressBar');
+      const stageCard = document.getElementById('timerStageCard');
+
+      displayEl.textContent = formatSec(val);
+      const pct = target > 0 ? Math.min(100, Math.max(0, (val / target) * 100)) : 0;
+      barEl.style.width = `${pct}%`;
+
+      if (val > target) {
+        displayEl.className = 'text-6xl sm:text-7xl md:text-8xl font-mono-num font-extrabold tracking-tight text-rose-500';
+        remEl.innerHTML = `${formatSec(val)}<span class="text-xs ml-0.5">s</span>`;
+        remEl.className = 'text-lg sm:text-2xl font-mono-num font-extrabold text-rose-500 mt-0.5';
+        barEl.className = 'h-full rounded-full bg-rose-500';
+        stageCard.classList.add('danger-glow');
+      } else {
+        displayEl.className = 'text-6xl sm:text-7xl md:text-8xl font-mono-num font-extrabold tracking-tight text-emerald-400';
+        remEl.innerHTML = `${formatSec(val)}<span class="text-xs ml-0.5">s</span>`;
+        remEl.className = 'text-lg sm:text-2xl font-mono-num font-extrabold text-emerald-400 mt-0.5';
+        barEl.className = 'h-full rounded-full bg-emerald-400';
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // ---------- Event Listeners ----------
+    document.getElementById('createRoomBtn').addEventListener('click', createRoom);
+    document.getElementById('joinRoomBtn').addEventListener('click', joinRoom);
+    document.getElementById('startCpuBtn').addEventListener('click', startCpuMode);
+    document.getElementById('leaveRoomBtn').addEventListener('click', leaveRoom);
+    document.getElementById('startGameBtn').addEventListener('click', startGameFromLobby);
+    document.getElementById('nextRoundBtn').addEventListener('click', startNextRound);
+    document.getElementById('rematchBtn').addEventListener('click', startGameFromLobby);
+    document.getElementById('backToHomeFromMatchBtn').addEventListener('click', leaveRoom);
+    document.getElementById('closeErrorBanner').addEventListener('click', hideError);
+
+    document.getElementById('roomIdInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') joinRoom();
+    });
+
+    document.getElementById('mainActionBtn').addEventListener('click', () => {
+      if (!roomData || roomData.status !== 'playing') return;
+      if (roomData.turnState === 'waiting_start') {
+        handleStartTurn();
+      } else {
+        handleStopTurn();
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && roomData && roomData.status === 'playing') {
+        const tag = (document.activeElement?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        e.preventDefault();
+        if (roomData.turnState === 'waiting_start') {
+          handleStartTurn();
+        } else {
+          handleStopTurn();
+        }
+      }
+    });
+
+    document.getElementById('copyRoomIdBtn').addEventListener('click', async () => {
+      if (!currentRoomId) return;
+      try {
+        await navigator.clipboard.writeText(currentRoomId);
+        showToast(`部屋ID ${currentRoomId} をコピーしました`, 'success');
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = currentRoomId;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        showToast(`部屋ID ${currentRoomId} をコピーしました`, 'success');
+      }
+    });
+
+    document.getElementById('soundToggleBtn').addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      document.getElementById('soundIcon').textContent = soundEnabled ? '🔊' : '🔇';
+      document.getElementById('soundLabel').textContent = soundEnabled ? '音 ON' : '音 OFF';
+      if (soundEnabled) playTone(660, 0.06);
+    });
+
+    const rulesModal = document.getElementById('rulesModal');
+    document.getElementById('rulesBtn').addEventListener('click', () => rulesModal.classList.remove('hidden'));
+    document.getElementById('closeRulesBtn').addEventListener('click', () => rulesModal.classList.add('hidden'));
+    document.getElementById('confirmRulesBtn').addEventListener('click', () => rulesModal.classList.add('hidden'));
+    rulesModal.addEventListener('click', (e) => {
+      if (e.target === rulesModal) rulesModal.classList.add('hidden');
+    });
+  </script>
+</body>
+</html>
